@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>極簡對話單字卡 - 發音版</title>
+    <title>極簡對話單字卡 - 題庫切換版</title>
     <style>
         :root {
             --bg-color: #F4F5F7;
@@ -27,6 +27,41 @@
             height: 100vh;
             color: var(--text-main);
             overflow: hidden;
+            position: relative;
+        }
+
+        /* 頂部控制區：包含題庫選擇與計數器 */
+        .top-bar {
+            position: absolute;
+            top: 20px;
+            width: 90%;
+            max-width: 400px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .category-select {
+            padding: 8px 12px;
+            border-radius: 12px;
+            border: 1px solid #D1D5DB;
+            background-color: var(--card-bg);
+            font-size: 1rem;
+            color: var(--text-main);
+            cursor: pointer;
+            outline: none;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            font-weight: bold;
+        }
+
+        .counter {
+            background-color: var(--card-bg);
+            color: var(--text-second);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            font-weight: bold;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
         }
 
         .card-scene {
@@ -87,7 +122,6 @@
             margin: 0;
         }
 
-        /* 發音按鈕專屬樣式 */
         .btn-audio {
             background-color: var(--btn-audio);
             color: var(--text-audio);
@@ -159,6 +193,16 @@
 </head>
 <body>
 
+    <div class="top-bar">
+        <select class="category-select" id="category-select" onchange="changeCategory()">
+            <option value="everyday">日常對話</option>
+            <option value="ielts">IELTS 雅思</option>
+            <option value="toefl">TOEFL 托福</option>
+            <option value="gre">GRE 核心字彙</option>
+        </select>
+        <div class="counter" id="card-counter">剩餘：0</div>
+    </div>
+
     <div class="card-scene" onclick="flipCard()">
         <div class="card" id="flashcard">
             <div class="card__face card__face--front">
@@ -175,34 +219,69 @@
     </div>
 
     <div class="controls">
-        <button class="btn-review" onclick="nextCard()">還不熟</button>
-        <button class="btn-know" onclick="nextCard()">記住了</button>
+        <button class="btn-review" onclick="handleAction(false)">還不熟</button>
+        <button class="btn-know" onclick="handleAction(true)">記住了</button>
     </div>
 
     <p class="hint">💡 點擊卡片空白處翻面，點擊 🔊 聽發音</p>
 
     <script>
-        // 更新了一些日常對話單字庫
-        const vocabList = [
-            { word: "Masterpiece", sentence: "That anime is a true masterpiece.", translation: "傑作 / 名作" },
-            { word: "Companion", sentence: "My cat is my favorite companion.", translation: "同伴 / 伴侶" },
-            { word: "Routine", sentence: "I never skip my morning skincare routine.", translation: "日常作息 / 常規" },
-            { word: "Startup", sentence: "She is pitching a new idea for her startup.", translation: "新創公司" },
-            { word: "Aesthetic", sentence: "I really love the aesthetic of silver jewelry.", translation: "美感 / 審美" }
-        ];
+        // 將單字庫改成物件分類模式
+        const vocabDatabase = {
+            everyday: [
+                { word: "Routine", sentence: "I never skip my morning skincare routine.", translation: "日常作息" },
+                { word: "Cuddle", sentence: "My cat loves to cuddle with me.", translation: "依偎 / 擁抱" },
+                { word: "Figure out", sentence: "I need to figure out what I really want in life.", translation: "弄清楚" }
+            ],
+            ielts: [
+                { word: "Cognitive", sentence: "We should consider the cognitive load when designing the app.", translation: "認知的" },
+                { word: "Evaluate", sentence: "It is crucial to evaluate the nutritional value of your meals.", translation: "評估" },
+                { word: "Perspective", sentence: "Reading philosophy gives you a new perspective on life.", translation: "觀點 / 視角" }
+            ],
+            toefl: [
+                { word: "Venture", sentence: "Starting a new venture requires passion and a pragmatic mindset.", translation: "創業 / 冒險" },
+                { word: "Innovate", sentence: "To succeed in a startup, you must constantly innovate.", translation: "創新" },
+                { word: "Flawless", sentence: "Her routine resulted in a flawless complexion.", translation: "完美無瑕的" }
+            ],
+            gre: [
+                { word: "Ephemeral", sentence: "He appreciates the ephemeral beauty of the changing seasons.", translation: "短暫的 / 朝露般的" },
+                { word: "Pragmatic", sentence: "While the idea is noble, we need a pragmatic approach to build the app.", translation: "務實的" },
+                { word: "Profound", sentence: "The book explores profound psychological concepts about human needs.", translation: "深奧的 / 深刻的" }
+            ]
+        };
 
-        let currentIndex = 0;
+        let currentCategory = 'everyday';
+        let vocabList = vocabDatabase[currentCategory];
+        let learningQueue = [];
+        let currentVocabIndex = null;
+
         const card = document.getElementById('flashcard');
         const wordEl = document.getElementById('en-word');
         const sentenceEl = document.getElementById('en-sentence');
         const translationEl = document.getElementById('zh-translation');
-
-        // 語音合成 API 設置
+        const counterEl = document.getElementById('card-counter');
         const synth = window.speechSynthesis;
+
+        // 切換題庫
+        function changeCategory() {
+            const selectEl = document.getElementById('category-select');
+            currentCategory = selectEl.value;
+            vocabList = vocabDatabase[currentCategory];
+            
+            // 如果語音正在唸，先切斷
+            if (synth.speaking) synth.cancel();
+            
+            // 重新初始化該題庫的牌堆
+            initQueue();
+        }
+
+        function initQueue() {
+            learningQueue = vocabList.map((_, index) => index);
+            showNextCard();
+        }
 
         function loadCard(index) {
             card.classList.remove('is-flipped');
-            
             setTimeout(() => {
                 wordEl.textContent = vocabList[index].word;
                 sentenceEl.textContent = vocabList[index].sentence;
@@ -210,46 +289,48 @@
             }, 150);
         }
 
+        function showNextCard() {
+            if (learningQueue.length === 0) {
+                alert(`太棒了！你已經清空了【${document.getElementById('category-select').options[document.getElementById('category-select').selectedIndex].text}】的任務 🎉`);
+                initQueue(); 
+                return;
+            }
+            
+            currentVocabIndex = learningQueue.shift(); 
+            counterEl.textContent = `剩餘：${learningQueue.length + 1}`;
+            loadCard(currentVocabIndex);
+        }
+
+        function handleAction(isKnown) {
+            if (synth.speaking) synth.cancel(); 
+
+            if (!isKnown) {
+                learningQueue.push(currentVocabIndex);
+            }
+            showNextCard();
+        }
+
         function flipCard() {
             card.classList.toggle('is-flipped');
         }
 
-        function nextCard() {
-            // 切換卡片時，如果有正在發音的聲音就先停止，避免聲音重疊
-            if (synth.speaking) {
-                synth.cancel();
-            }
-
-            currentIndex++;
-            if (currentIndex >= vocabList.length) {
-                currentIndex = 0; 
-                alert("太棒了！你完成了今天的單字循環 🎉");
-            }
-            loadCard(currentIndex);
-        }
-
-        // 發音功能
         function playAudio(event) {
-            // 阻止事件冒泡，避免點擊按鈕時卡片也跟著翻轉
             event.stopPropagation(); 
+            if (synth.speaking) synth.cancel(); 
 
-            if (synth.speaking) {
-                synth.cancel(); // 如果按太快，先切斷前一個聲音
-            }
-
-            const currentVocab = vocabList[currentIndex];
-            // 讓它唸單字，停頓一下，再唸例句
+            const currentVocab = vocabList[currentVocabIndex];
             const textToSpeak = `${currentVocab.word}. ... ${currentVocab.sentence}`;
             
             const utterThis = new SpeechSynthesisUtterance(textToSpeak);
-            utterThis.lang = 'en-US'; // 設定為美式英文
-            utterThis.rate = 0.9;     // 語速稍微放慢一點，適合學習 (1 是正常速度)
-            utterThis.pitch = 1;      // 音高
+            utterThis.lang = 'en-US'; 
+            utterThis.rate = 0.9;     
+            utterThis.pitch = 1;      
 
             synth.speak(utterThis);
         }
 
-        window.onload = () => loadCard(currentIndex);
+        // 啟動時初始化
+        window.onload = initQueue;
     </script>
 </body>
 </html>
