@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>極簡對話單字卡 - 發音版</title>
+    <style>
+        :root {
+            --bg-color: #F4F5F7;
+            --card-bg: #FFFFFF;
+            --text-main: #2D3142;
+            --text-second: #9094A6;
+            --btn-know: #4CAF50;
+            --btn-review: #FF9800;
+            --btn-audio: #E0E7FF;
+            --text-audio: #4F46E5;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            color: var(--text-main);
+            overflow: hidden;
+        }
+
+        .card-scene {
+            width: 90%;
+            max-width: 400px;
+            height: 250px;
+            perspective: 1000px;
+            cursor: pointer;
+            margin-bottom: 30px;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .card {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transition: transform 0.4s cubic-bezier(0.4, 0.0, 0.2, 1);
+            transform-style: preserve-3d;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.08);
+            border-radius: 20px;
+        }
+
+        .card.is-flipped {
+            transform: rotateY(180deg);
+        }
+
+        .card__face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            background: var(--card-bg);
+            border-radius: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            box-sizing: border-box;
+            text-align: center;
+        }
+
+        .card__face--back {
+            transform: rotateY(180deg);
+            background-color: #FAFAFA;
+        }
+
+        .word-container {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .word {
+            font-size: 2.2rem;
+            font-weight: bold;
+            margin: 0;
+        }
+
+        /* 發音按鈕專屬樣式 */
+        .btn-audio {
+            background-color: var(--btn-audio);
+            color: var(--text-audio);
+            border: none;
+            border-radius: 50%;
+            width: 45px;
+            height: 45px;
+            font-size: 1.2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.1s, background-color 0.2s;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        .btn-audio:active {
+            transform: scale(0.9);
+            background-color: #C7D2FE;
+        }
+
+        .sentence {
+            font-size: 1.1rem;
+            color: var(--text-second);
+            margin: 0;
+            line-height: 1.5;
+            padding: 0 10px;
+        }
+
+        .translation {
+            font-size: 2rem;
+            font-weight: bold;
+            color: var(--btn-know);
+        }
+
+        .controls {
+            display: flex;
+            gap: 20px;
+            width: 90%;
+            max-width: 400px;
+        }
+
+        .controls button {
+            flex: 1;
+            padding: 18px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 15px;
+            cursor: pointer;
+            color: white;
+            transition: transform 0.1s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .controls button:active {
+            transform: scale(0.95);
+        }
+
+        .btn-review { background-color: var(--btn-review); }
+        .btn-know { background-color: var(--btn-know); }
+
+        .hint {
+            margin-top: 20px;
+            color: var(--text-second);
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="card-scene" onclick="flipCard()">
+        <div class="card" id="flashcard">
+            <div class="card__face card__face--front">
+                <div class="word-container">
+                    <h1 class="word" id="en-word">Loading...</h1>
+                    <button class="btn-audio" onclick="playAudio(event)" title="聽發音">🔊</button>
+                </div>
+                <p class="sentence" id="en-sentence"></p>
+            </div>
+            <div class="card__face card__face--back">
+                <h1 class="translation" id="zh-translation"></h1>
+            </div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn-review" onclick="nextCard()">還不熟</button>
+        <button class="btn-know" onclick="nextCard()">記住了</button>
+    </div>
+
+    <p class="hint">💡 點擊卡片空白處翻面，點擊 🔊 聽發音</p>
+
+    <script>
+        // 更新了一些日常對話單字庫
+        const vocabList = [
+            { word: "Masterpiece", sentence: "That anime is a true masterpiece.", translation: "傑作 / 名作" },
+            { word: "Companion", sentence: "My cat is my favorite companion.", translation: "同伴 / 伴侶" },
+            { word: "Routine", sentence: "I never skip my morning skincare routine.", translation: "日常作息 / 常規" },
+            { word: "Startup", sentence: "She is pitching a new idea for her startup.", translation: "新創公司" },
+            { word: "Aesthetic", sentence: "I really love the aesthetic of silver jewelry.", translation: "美感 / 審美" }
+        ];
+
+        let currentIndex = 0;
+        const card = document.getElementById('flashcard');
+        const wordEl = document.getElementById('en-word');
+        const sentenceEl = document.getElementById('en-sentence');
+        const translationEl = document.getElementById('zh-translation');
+
+        // 語音合成 API 設置
+        const synth = window.speechSynthesis;
+
+        function loadCard(index) {
+            card.classList.remove('is-flipped');
+            
+            setTimeout(() => {
+                wordEl.textContent = vocabList[index].word;
+                sentenceEl.textContent = vocabList[index].sentence;
+                translationEl.textContent = vocabList[index].translation;
+            }, 150);
+        }
+
+        function flipCard() {
+            card.classList.toggle('is-flipped');
+        }
+
+        function nextCard() {
+            // 切換卡片時，如果有正在發音的聲音就先停止，避免聲音重疊
+            if (synth.speaking) {
+                synth.cancel();
+            }
+
+            currentIndex++;
+            if (currentIndex >= vocabList.length) {
+                currentIndex = 0; 
+                alert("太棒了！你完成了今天的單字循環 🎉");
+            }
+            loadCard(currentIndex);
+        }
+
+        // 發音功能
+        function playAudio(event) {
+            // 阻止事件冒泡，避免點擊按鈕時卡片也跟著翻轉
+            event.stopPropagation(); 
+
+            if (synth.speaking) {
+                synth.cancel(); // 如果按太快，先切斷前一個聲音
+            }
+
+            const currentVocab = vocabList[currentIndex];
+            // 讓它唸單字，停頓一下，再唸例句
+            const textToSpeak = `${currentVocab.word}. ... ${currentVocab.sentence}`;
+            
+            const utterThis = new SpeechSynthesisUtterance(textToSpeak);
+            utterThis.lang = 'en-US'; // 設定為美式英文
+            utterThis.rate = 0.9;     // 語速稍微放慢一點，適合學習 (1 是正常速度)
+            utterThis.pitch = 1;      // 音高
+
+            synth.speak(utterThis);
+        }
+
+        window.onload = () => loadCard(currentIndex);
+    </script>
+</body>
+</html>
